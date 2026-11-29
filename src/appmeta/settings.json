@@ -54,7 +54,7 @@
     "default_minutes": {
       "type": "integer",
       "label": "Manual session, minutes",
-      "description": "Length of a session started with START. The wheel changes it.",
+      "description": "Length of a MANUAL session.",
       "default": 180,
       "min": 15,
       "max": 720

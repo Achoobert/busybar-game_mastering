@@ -219,6 +219,8 @@ function resolve(s: Settings, saved: Saved, now: number, mode: Mode): Session {
 function manualActive(saved: Saved, now: number): Saved["manual"] {
   const m = saved.manual;
   if (!m) return null;
+  // Started "in the future": the clock was wrong when it began (not synced yet, or moved back). Not a real session.
+  if (m.start > now + MINUTE) return null;
   if (m.left !== undefined) return m;
   return now < m.end + OVERTIME_MS && saved.dismissed !== m.end ? m : null;
 }
@@ -605,8 +607,8 @@ function main(): void {
       saved.url = settings.url;
       save(saved);
     }
-    // A manual session that ended long ago is not worth keeping.
-    if (saved.manual && saved.manual.left === undefined && Date.now() > saved.manual.end + OVERTIME_MS) saved.manual = null;
+    // A manual session that ended long ago, or that began under a wrong clock, is not worth keeping.
+    if (saved.manual && !manualActive(saved, Date.now())) saved.manual = null;
     // Pick what is most likely wanted: a running timer, a session on the calendar, or the last choice.
     const now = Date.now();
     const auto = resolve(settings, saved, now, "auto");

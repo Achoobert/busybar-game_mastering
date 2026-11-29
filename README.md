@@ -1,15 +1,16 @@
-# GM Session Pacer
+# TTRPG Session Pacer
 
 A [BUSY Bar](https://busy.app) app for game masters. It shows a bar that drains as your session goes on, so you can pace the table at a glance.
 
-![Running](screenshots/front-1.png) ![Wrap up](screenshots/front-2.png) ![Last scene](screenshots/front-3.png) ![Time's up](screenshots/front-4.png)
+![Mode menu](screenshots/front-6.png) ![Running](screenshots/front-1.png) ![Wrap up](screenshots/front-2.png) ![Last scene](screenshots/front-3.png) ![Time's up](screenshots/front-4.png)
 
 ![Back screen](screenshots/back-1.png)
 
 ## Features
 
-- **Calendar mode.** Give it an iCal (.ics) link (StartPlaying, Google Calendar, Outlook, ...). It finds the event going on now and counts it down. Before a session, it shows the next one.
-- **Manual mode.** No calendar, or no Wi-Fi? Press START for a session of the length you pick with the wheel.
+- **Mode menu.** When the app opens, pick AUTO or MANUAL with the wheel, then press START. (The BUSY Bar's own app card still says Start / Setup; that menu is part of the firmware.)
+- **AUTO.** Watches your iCal (.ics) link (StartPlaying, Google Calendar, Outlook, ...). It finds the event going on now and counts it down. Before a session, it shows the next one.
+- **MANUAL.** Starts a timer right away, no calendar or Wi-Fi needed.
 - **Phases.** Green while you play, amber at wrap-up time, red for the last scene, then an overtime counter.
 - **Act marks.** Ticks split the bar into acts, so you can see if you are on pace.
 - **Custom text.** Title, wrap-up, last call and time's up texts are all settings. So are the times, colors, act count and sound.
@@ -18,12 +19,13 @@ A [BUSY Bar](https://busy.app) app for game masters. It shows a bar that drains 
 
 ## Controls
 
-| Control | Before a session | During a session | After time's up |
+| Control | Mode menu | AUTO | MANUAL |
 |---|---|---|---|
-| START | start a manual session | pause / resume (manual) | clear |
-| Wheel | session length (15 min steps) | end time +/- 5 min | |
-| OK | | show the title | |
-| Long OK | | end a manual session | |
+| Wheel | pick AUTO / MANUAL | end time +/- 5 min | end time +/- 5 min (length when idle) |
+| START | go | show title; clear after time's up | pause / resume; clear after time's up |
+| OK | go | show the title | show the title |
+| Long OK | | | end the session |
+| Back | quit | back to the menu | back to the menu (timer keeps running) |
 | Long Back | quit | quit | quit |
 
 ## Settings
@@ -32,7 +34,6 @@ Open the BUSY Bar's web page, go to Apps, then this app's settings.
 
 | Setting | Default | Notes |
 |---|---|---|
-| Calendar link (.ics) | empty | Empty means manual timer only. `webcal://` links work too. |
 | Title | empty | Empty means the event's name. |
 | Wrap-up warning / text | 30 min / `WRAP UP` | 0 turns it off. |
 | Last call / text | 10 min / `LAST SCENE` | 0 turns it off. |
@@ -43,6 +44,7 @@ Open the BUSY Bar's web page, go to Apps, then this app's settings.
 | Check calendar every | 10 min | |
 | Sound | on | At last call and at time's up. |
 | Colors | green / amber / red | |
+| Calendar link (.ics) | empty | For AUTO. Set it once; `webcal://` links work too. |
 
 The BUSY Bar fonts are plain ASCII, so emoji and accents in event names are dropped.
 

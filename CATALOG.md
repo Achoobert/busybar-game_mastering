@@ -1,11 +1,13 @@
-# GM Session Pacer
+# TTRPG Session Pacer
 
 A time-left bar for game masters. Glance at your BUSY Bar and know how much of tonight's session is left, without checking your phone or breaking the mood.
 
-## How it works
+## Two modes
 
-- **From your calendar:** paste an iCal (.ics) link from StartPlaying, Google Calendar, Outlook or any calendar app. The bar finds the session going on now and counts it down. Before a session it shows the next one coming up.
-- **Or by hand:** no calendar? Press **START** to begin a session. Turn the wheel first to pick the length.
+When the app opens, pick a mode with the wheel and press **START**:
+
+- **AUTO** watches your calendar. Paste an iCal (.ics) link from StartPlaying, Google Calendar, Outlook or any calendar app into Setup once. The bar finds the session going on now and counts it down. Before a session it shows the next one coming up.
+- **MANUAL** starts a timer right away, no calendar needed. Pick its length in Setup.
 
 The bar drains as time passes. Marks split the session into acts, so you can see if you are on pace for the big finale.
 
@@ -20,11 +22,12 @@ All the text is yours to change in the app's settings: the title, the wrap-up te
 
 ## Controls
 
-- **START:** begin a session, or pause and resume a manual one. After time's up, clear the screen.
-- **Wheel:** before a session, pick its length. During one, add or remove 5 minutes when the table needs more time.
+- **Wheel:** in the mode menu, pick AUTO or MANUAL. During a session, add or remove 5 minutes when the table needs more time.
+- **START:** in the mode menu, go. In MANUAL, pause and resume. After time's up, clear the screen.
 - **OK:** show the session's title.
 - **Long OK:** end a manual session early.
+- **Back:** return to the mode menu. A manual timer keeps running.
 
 The back screen shows the details: start and end times, how far along you are, the next session, and when the calendar last synced.
 
-Works offline too: the last calendar answer is kept on the bar, and the manual timer needs no network at all.
+Works offline too: the last calendar answer is kept on the bar, and MANUAL needs no network at all.

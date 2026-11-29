@@ -1,0 +1,105 @@
+{
+  "format_version": 1,
+  "version": 1,
+  "fields": {
+    "title": {
+      "type": "string",
+      "label": "Title",
+      "description": "Shown on the bar. Empty: the event's name.",
+      "default": "",
+      "max_length": 40
+    },
+    "warn_minutes": {
+      "type": "integer",
+      "label": "Wrap-up warning, minutes left",
+      "description": "The bar turns amber. 0 turns it off.",
+      "default": 30,
+      "min": 0,
+      "max": 240
+    },
+    "warn_text": {
+      "type": "string",
+      "label": "Wrap-up text",
+      "default": "WRAP UP",
+      "max_length": 20
+    },
+    "final_minutes": {
+      "type": "integer",
+      "label": "Last call, minutes left",
+      "description": "The bar turns red. 0 turns it off.",
+      "default": 10,
+      "min": 0,
+      "max": 120
+    },
+    "final_text": {
+      "type": "string",
+      "label": "Last call text",
+      "default": "LAST SCENE",
+      "max_length": 20
+    },
+    "end_text": {
+      "type": "string",
+      "label": "Time's up text",
+      "default": "TIME!",
+      "max_length": 20
+    },
+    "acts": {
+      "type": "integer",
+      "label": "Acts",
+      "description": "Marks on the bar that split the session into acts. 1: no marks.",
+      "default": 3,
+      "min": 1,
+      "max": 6
+    },
+    "default_minutes": {
+      "type": "integer",
+      "label": "Manual session, minutes",
+      "description": "Length of a session started with START. The wheel changes it.",
+      "default": 180,
+      "min": 15,
+      "max": 720
+    },
+    "lead_minutes": {
+      "type": "integer",
+      "label": "Show next session, minutes before",
+      "default": 60,
+      "min": 0,
+      "max": 1440
+    },
+    "refresh_minutes": {
+      "type": "integer",
+      "label": "Check calendar every, minutes",
+      "default": 10,
+      "min": 2,
+      "max": 120
+    },
+    "sound": {
+      "type": "boolean",
+      "label": "Sound at last call and time's up",
+      "default": true
+    },
+    "color_ok": {
+      "type": "color",
+      "label": "Bar color",
+      "default": "#30E060"
+    },
+    "color_warn": {
+      "type": "color",
+      "label": "Wrap-up color",
+      "default": "#FFB020"
+    },
+    "color_final": {
+      "type": "color",
+      "label": "Last call color",
+      "default": "#FF4030"
+    },
+    "ics_url": {
+      "type": "string",
+      "label": "Calendar link (.ics)",
+      "description": "An iCal feed for AUTO mode: StartPlaying, Google, Outlook. Set it once.",
+      "default": "",
+      "max_length": 255,
+      "sensitive": true
+    }
+  }
+}

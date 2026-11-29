@@ -70,7 +70,6 @@ export class Screen {
 
   private async send(elements: Element[], led: string | null): Promise<void> {
     const body = { application_name: this.app, priority: 50, elements, ...(led ? { led_notification_color: led } : {}) };
-    // busy-lib's element types are stricter than the firmware; these shapes follow the firmware's API.
-    await device.DisplayDraw(body as never);
+    await device.DisplayDraw(body);
   }
 }

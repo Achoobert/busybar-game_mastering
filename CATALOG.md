@@ -9,7 +9,7 @@ When the app opens, pick a mode with the wheel and press **START**:
 - **AUTO** watches your calendar. Paste an iCal (.ics) link from StartPlaying, Google Calendar, Outlook or any calendar app into Setup once. The bar finds the session going on now and counts it down. Before a session it shows the next one coming up.
 - **MANUAL** starts a timer right away, no calendar needed. Pick its length in Setup.
 
-The bar drains as time passes. Marks split the session into acts, so you can see if you are on pace for the big finale.
+The bar fills the whole front screen and drains as time passes. The title and the minutes left sit right on top of it. Marks split the session into acts, so you can see if you are on pace for the big finale.
 
 - **Green:** play on.
 - **Amber:** time to wrap up (30 minutes left by default).
@@ -25,9 +25,9 @@ All the text is yours to change in the app's settings: the title, the wrap-up te
 - **Wheel:** in the mode menu, pick AUTO or MANUAL. During a session, add or remove 5 minutes when the table needs more time.
 - **START:** in the mode menu, go. In MANUAL, pause and resume. After time's up, clear the screen.
 - **OK:** show the session's title.
-- **Long OK:** end a manual session early.
+- **Long OK:** start a manual timer over at its full length.
 - **Back:** return to the mode menu. A manual timer keeps running.
 
-The back screen shows the details: start and end times, how far along you are, the next session, and when the calendar last synced.
+The back screen faces you and shows the same bar, big and plain, with no text.
 
 Works offline too: the last calendar answer is kept on the bar, and MANUAL needs no network at all.

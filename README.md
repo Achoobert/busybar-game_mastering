@@ -3,12 +3,13 @@
 A [BUSY Bar](https://busy.app) app for StartPlaying.Games game masters. It shows a bar that drains as your session goes on, so you can pace the table at a glance.
 Automatically starts and tracks sessions based on the calendar link from your Game master dashboard
 This is still a work in progress, I'll be updating it once I have my physical busybar!
+<img src="screenshots/front-1.jpg" width="320" alt="front screen, initial timer view">
 
-| Mode menu | Running | Wrap up |
-| --- | --- | --- |
-| <img src="screenshots/front-6.png" width="288" alt="Mode menu"> | <img src="screenshots/front-7.png" width="288" alt="Running"> | <img src="screenshots/front-2.png" width="288" alt="Wrap up"> |
-| **Last call** | **Time's up** | **Paused** |
-| <img src="screenshots/front-3.png" width="288" alt="Last call"> | <img src="screenshots/front-4.png" width="288" alt="Time's up"> | <img src="screenshots/front-5.png" width="288" alt="Paused"> |
+| Mode menu                                                       | Running                                                         | Wrap up                                                       |
+| --------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------- |
+| <img src="screenshots/front-6.png" width="288" alt="Mode menu"> | <img src="screenshots/front-7.png" width="288" alt="Running">   | <img src="screenshots/front-2.png" width="288" alt="Wrap up"> |
+| **Last call**                                                   | **Time's up**                                                   | **Paused**                                                    |
+| <img src="screenshots/front-3.png" width="288" alt="Last call"> | <img src="screenshots/front-4.png" width="288" alt="Time's up"> | <img src="screenshots/front-5.png" width="288" alt="Paused">  |
 
 Back screen (faces the GM), running and in the mode menu:
 

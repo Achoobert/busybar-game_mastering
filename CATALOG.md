@@ -16,6 +16,8 @@ The bar fills the whole front screen and drains as time passes. The title and th
 - **Red:** last scene (10 minutes left by default).
 - **Time's up:** the bar counts how far you ran over.
 
+**Status light:** while the app is open, the BUSY Bar's light blinks once each time the session moves to a new phase. It blinks blue when the next calendar session comes up, your OK color (green by default) when a session starts running (a calendar session begins, a manual timer starts, resumes or restarts, or the wheel adds time past a warning), your warning color (amber by default) at wrap-up, and your final color (red by default) at last call and when time is up. The colors follow your color settings.
+
 ## Make it yours
 
 All the text is yours to change in the app's settings: the title, the wrap-up text, the last call text and the time's up text. You can also set the warning times, the number of acts, the colors, and a sound.

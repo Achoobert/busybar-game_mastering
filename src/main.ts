@@ -1,12 +1,30 @@
 import { device } from "@shared/device";
 import { Screen, type Element } from "./screen";
-import { getBool, getColor, getInt, getString, readSettings } from "./settings";
+import {
+  getBool,
+  getColor,
+  getInt,
+  getString,
+  readSettings,
+  type Values,
+} from "./settings";
 import {
   bytesToAscii,
   createPicker,
   printable,
   type CalendarEvent,
 } from "./ics";
+import { crawls, lineTops, wrapWords } from "./crawl";
+import {
+  DIE_TICK_MS,
+  MAX_DICE_WITH_SPARKS,
+  dieInView,
+  dieXpm,
+  isGone,
+  spawnDice,
+  stepDie,
+  type Die,
+} from "./dice";
 import manifest from "./appmeta/manifest.json";
 
 /** Our app id, also used as the drawing owner on the display. */
@@ -15,14 +33,40 @@ const APP = manifest.id;
 const WHITE = "#FFFFFFFF";
 const GRAY = "#8A8F9CFF";
 const DIM = "#2A2D35FF";
+/** The unlit part of a running bar, and the dark behind words that sit on it: almost black. */
+const SUPER_DARK = "#0B0D10FF";
 const BLUE = "#4FA8FFFF";
 const TICK = "#000000FF";
-
+/**
+ * Dims the bar behind the words: black over the bar, 10% at the top (bar at 90% brightness) to 30% at the bottom (bar
+ * at 70%). The top stays brighter, the bottom dims more. The text is drawn on top at full color.
+ */
+/** How far left the clock text sits from its dim box's edge: 1 pixel, so the text hangs past the box. */
+const BACKDROP_TOP = "#0000001A";
+const BACKDROP_BOTTOM = "#0000004D";
+/** The dim box: a vertical gradient from BACKDROP_TOP to BACKDROP_BOTTOM. */
+const backdropBox = (id: string, x: number, width: number, y: number) =>
+  rect(id, x, width, BACKDROP_TOP, 2, y, LINE_H, {
+    fill: "gradient_v",
+    fill_colors: [BACKDROP_TOP, BACKDROP_BOTTOM],
+  });
 const MINUTE = 60_000;
 /** How long the bar counts overtime after a session ends, before it goes back to waiting. */
 const OVERTIME_MS = 60 * MINUTE;
 /** The bar redraws this often. A 3 hour session moves the bar one pixel every 2.5 minutes, so this is plenty. */
 const TICK_MS = 5000;
+/** The next session's name crawls up one pixel per step. */
+const CRAWL_MS = 300;
+/** Overtime throbs: the text drops a pixel and comes back. */
+const THROB_MS = 500;
+/** Last call: sparks fly right to left. Every third spark is fast (3 pixels per step), the rest move 1 pixel per step. */
+const SPARK_MS = 150;
+/** After the last manual dial turn, the bars wait this long before they follow the time again. */
+const BAR_HOLD_MS = 500;
+/** Sparks in the air at once. Each one is two elements (the spark and its trail), redrawn every step. */
+const SPARKS = 10;
+/** Height of one line of the small font, for the crawl. Measured guess: check on the bar. */
+const LINE_H = 6;
 /** The wheel moves a manual session's length by this much, and a running session's end by the smaller step. */
 const LENGTH_STEP = 15;
 const EXTEND_STEP = 5;
@@ -57,8 +101,8 @@ type Settings = {
   colorFinal: string;
 };
 
-async function loadSettings(): Promise<Settings> {
-  const v = await readSettings();
+/** The settings from the bar's saved values. Any value missing or wrong falls back to its default here. */
+function settingsFrom(v: Values): Settings {
   const words = (key: string, fallback: string) =>
     printable(getString(v, key, fallback)).toUpperCase() || fallback;
   return {
@@ -68,7 +112,7 @@ async function loadSettings(): Promise<Settings> {
     warnText: words("warn_text", "WRAP UP"),
     finalMinutes: getInt(v, "final_minutes", 10, 0, 120),
     finalText: words("final_text", "LAST SCENE"),
-    endText: words("end_text", "TIME!"),
+    endText: words("end_text", "OVERTIME!"),
     acts: getInt(v, "acts", 3, 1, 6),
     defaultMinutes: getInt(v, "default_minutes", 180, 15, 720),
     leadMinutes: getInt(v, "lead_minutes", 60, 0, 1440),
@@ -78,6 +122,10 @@ async function loadSettings(): Promise<Settings> {
     colorWarn: getColor(v, "color_warn", "#FFB020FF"),
     colorFinal: getColor(v, "color_final", "#FF4030FF"),
   };
+}
+
+async function loadSettings(): Promise<Settings> {
+  return settingsFrom(await readSettings());
 }
 
 // --------------------------------------------------------------------------------------------- saved between runs
@@ -90,7 +138,7 @@ type Saved = {
   /** The events the calendar last named: the one going on, the next one, and the one that just ended. */
   events: CalendarEvent[];
   /** A session started by hand. `left` is set while it is paused. */
-  manual: (CalendarEvent & { left?: number }) | null;
+  manual: (CalendarEvent & { left?: number; planned?: number }) | null;
   /** Minutes the wheel added to (or took from) a calendar event, by the event's start. */
   extend: { start: number; ms: number } | null;
   /** The end of a session whose overtime the person dismissed. */
@@ -211,9 +259,12 @@ type Phase =
 /** AUTO follows the calendar. MANUAL is a timer started by hand. */
 type Mode = "auto" | "manual";
 
+/** A session's planned length is kept apart from its end, so the wheel can shorten it without shrinking the bar's full length. */
+type Planned = CalendarEvent & { planned?: number };
+
 type Session = {
   phase: Phase;
-  event: CalendarEvent | null;
+  event: Planned | null;
   manual: boolean;
   end: number;
   left: number;
@@ -291,6 +342,14 @@ function manualActive(saved: Saved, now: number): Saved["manual"] {
   return now < m.end + OVERTIME_MS && saved.dismissed !== m.end ? m : null;
 }
 
+/** The mode the chooser starts on: a running timer, a session on the calendar, or the last choice. */
+function startPick(s: Settings, saved: Saved, now: number): Mode {
+  if (manualActive(saved, now)) return "manual";
+  if (s.url !== "" && resolve(s, saved, now, "auto").phase !== "idle")
+    return "auto";
+  return saved.mode ?? (s.url !== "" ? "auto" : "manual");
+}
+
 function phaseOf(
   s: Settings,
   e: CalendarEvent,
@@ -332,7 +391,40 @@ const length = (minutes: number) =>
     : `${minutes}m`;
 
 /** Rough width of `value` in the small font, for fitting the label next to the clock. */
-const textWidth = (value: string) => Math.ceil(value.length * 4.5);
+/**
+ * Pixel advance of each printable ASCII character (32 to 126) in the `small` font (busy_regular_5, LVGL glyph table):
+ * how far the pen moves after it. Generated from lib/lvgl_addons/fonts/lv_font_busy_regular_5.c in the firmware repo.
+ */
+const SMALL_ADV = [
+  2, 2, 4, 6, 4, 5, 5, 2, 3, 3, 4, 4, 2, 3, 2, 3, 4, 3, 4, 4, 4, 4, 4, 4, 4, 4,
+  2, 3, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 2, 4, 5, 4, 6, 5, 5, 5, 5, 5, 5,
+  4, 5, 4, 6, 4, 4, 4, 3, 3, 3, 4, 4, 0, 4, 4, 4, 4, 4, 3, 4, 4, 2, 3, 4, 2, 6,
+  4, 4, 4, 4, 3, 4, 3, 4, 4, 6, 4, 4, 4, 4, 2, 4, 5,
+];
+/** Ink width of each printable ASCII character in the `small` font: the glyph's own pixels, from its left edge. */
+const SMALL_INK = [
+  1, 1, 3, 5, 3, 4, 4, 1, 2, 2, 3, 3, 1, 2, 1, 2, 3, 2, 3, 3, 3, 3, 3, 3, 3, 3,
+  1, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 1, 3, 4, 3, 5, 4, 4, 4, 4, 4, 4,
+  3, 4, 3, 5, 3, 3, 3, 2, 2, 2, 3, 3, 0, 3, 3, 3, 3, 3, 2, 3, 3, 1, 2, 3, 1, 5,
+  3, 3, 3, 3, 2, 3, 2, 3, 3, 5, 3, 3, 3, 3, 1, 3, 4,
+];
+const glyphIndex = (ch: string) => {
+  const o = ch.charCodeAt(0) - 32;
+  return o >= 0 && o < SMALL_ADV.length ? o : 0;
+};
+/** Pixels the text moves the pen across: the sum of the advances. */
+const textWidth = (value: string) =>
+  [...value].reduce((sum, ch) => sum + SMALL_ADV[glyphIndex(ch)]!, 0);
+/** Pixels from the first letter's left edge to the last letter's furthest-right pixel. Used for the dim boxes. */
+const inkWidth = (value: string) => {
+  const chars = [...value];
+  if (chars.length === 0) return 0;
+  const last = chars.length - 1;
+  const before = chars
+    .slice(0, last)
+    .reduce((sum, ch) => sum + SMALL_ADV[glyphIndex(ch)]!, 0);
+  return before + SMALL_INK[glyphIndex(chars[last]!)]!;
+};
 
 function label(
   id: string,
@@ -407,6 +499,14 @@ function rect(
   };
 }
 
+/** The whole columns of the bar that have drained, counted from the left. */
+function drainedColumns(fraction: number): number {
+  const pixels = W * H;
+  const gone =
+    pixels - Math.max(0, Math.min(pixels, Math.ceil(pixels * fraction)));
+  return Math.floor(gone / H);
+}
+
 /** The colored part of the bar is the time left: it drains from the left as the session goes on. */
 function bar(
   s: Settings,
@@ -437,11 +537,50 @@ function title(s: Settings, session: Session): string {
 
 /** How full the bar is, 0 to 1, for both displays. */
 function fraction(session: Session): number {
-  const { phase, event, end, left } = session;
+  const { phase, event, left } = session;
   if (phase === "idle" || phase === "upcoming") return 1;
   if (phase === "overtime") return 0;
-  const total = !event ? 1 : phase === "paused" ? event.end - event.start : end - event.start;
+  // The full length: a manual session's planned length, or a calendar event's own length (the wheel's extra time does not count).
+  const total = !event ? 1 : (event.planned ?? event.end - event.start);
   return Math.max(0, Math.min(1, left / total));
+}
+
+/** The upcoming session's name, wrapped to the room left of the clock, one entry per line. */
+function nextLines(s: Settings, session: Session): string[] {
+  const room = W - textWidth(minutesLeft(session.left)) - 2;
+  return wrapWords(
+    `NEXT: ${title(s, session)}`,
+    (line) => textWidth(line) <= room,
+  );
+}
+
+/** The upcoming phase: the name on the left (wrapped, crawling if it is tall), the clock on the right, the full bar. */
+function nextElements(s: Settings, session: Session, step: number): Element[] {
+  const lines = nextLines(s, session);
+  const tops = lineTops(lines.length, step, TEXT_Y, LINE_H, H);
+  const text = lines.flatMap((line, i): Element[] => {
+    const y = tops[i]!;
+    // A line above or below the display is left out, so the screen clears it.
+    if (y + LINE_H <= 0 || y >= H) return [];
+    return [
+      {
+        id: `next_${i}`,
+        type: "text",
+        text: line,
+        font: "small",
+        color: BLUE,
+        x: 0,
+        y,
+        align: "top_left",
+        z_index: 4,
+      },
+    ];
+  });
+  return [
+    ...text,
+    clock(minutesLeft(session.left), BLUE),
+    ...bar(s, 1, DIM, DIM),
+  ];
 }
 
 /** The front display: the bar fills the whole screen, the label and the clock sit on top of it. */
@@ -452,39 +591,184 @@ function front(
   note: string | null,
   showTitle: boolean,
   idleText: string,
+  crawlStep: number,
+  throb: number,
 ): Element[] {
   const { phase, left } = session;
   const full = fraction(session);
-  const over = (words: string, wordsTint: string, time: string, timeTint: string, fill: string, track = DIM) => [
-    label("label", note ?? words, note ? WHITE : wordsTint, W - textWidth(time) - 2),
-    clock(time, timeTint),
-    ...bar(s, full, fill, track),
-  ];
+  // `dy`: how far down the words and the clock sit (overtime throbs by one pixel).
+  const over = (
+    words: string,
+    wordsTint: string,
+    time: string,
+    timeTint: string,
+    fill: string,
+    track = DIM,
+    dy = 0,
+  ) => {
+    const shown = note ?? words;
+    const text = [
+      label("label", shown, note ? WHITE : wordsTint, W - textWidth(time) - 2),
+      { ...clock(time, timeTint), x: W },
+    ].map((el) => ({ ...el, y: (el.y as number) + dy }));
+    // Dim boxes sized to the ink of each piece (the first letter's left pixel to the last letter's right pixel).
+    const room = W - textWidth(time) - 2;
+    const labelW = Math.min(inkWidth(shown), room);
+    const clockX = W - textWidth(time);
+    const boxes = [
+      backdropBox("label_box", 0, labelW, TEXT_Y + dy + 2),
+      backdropBox("clock_box", clockX, inkWidth(time), TEXT_Y + dy + 2),
+    ].filter((el) => (el.width as number) > 0);
+    return [...bar(s, full, fill, track), ...boxes, ...text];
+  };
   if (phase === "idle" && !session.manual) {
-    return [label("label", note ?? idleText, note ? WHITE : GRAY, W), ...bar(s, 1, DIM, DIM)];
+    return [
+      label("label", note ?? idleText, note ? WHITE : GRAY, W),
+      ...bar(s, 1, DIM, DIM),
+    ];
   }
-  if (phase === "idle") return over(s.title.toUpperCase() || "READY", GRAY, length(minutes), WHITE, DIM);
-  if (phase === "upcoming") return over(`NEXT: ${title(s, session)}`, BLUE, minutesLeft(left), BLUE, DIM);
-  if (phase === "paused") return over("PAUSED", s.colorWarn, minutesLeft(left), s.colorWarn, GRAY);
+  if (phase === "idle")
+    return over(
+      s.title.toUpperCase() || "READY",
+      GRAY,
+      length(minutes),
+      WHITE,
+      DIM,
+    );
+  if (phase === "upcoming" && note === null)
+    return nextElements(s, session, crawlStep);
+  if (phase === "upcoming")
+    return over(
+      `NEXT: ${title(s, session)}`,
+      BLUE,
+      minutesLeft(left),
+      BLUE,
+      DIM,
+    );
+  if (phase === "paused")
+    return over("PAUSED", s.colorWarn, minutesLeft(left), s.colorWarn, GRAY);
   if (phase === "overtime") {
-    return over(s.endText, s.colorFinal, `+${length(Math.floor(-left / MINUTE))}`, s.colorFinal, s.colorFinal, "#401010FF");
+    // Throb: the text drops a pixel on odd beats.
+    const down = throb % 2 === 1;
+    return [
+      ...over(
+        s.endText,
+        s.colorFinal,
+        `+${length(Math.floor(-left / MINUTE))}`,
+        s.colorFinal,
+        s.colorFinal,
+        "#401010FF",
+        down ? 1 : 0,
+      ),
+    ];
   }
   // Running: the words go on a lit bar, so they are white whatever the phase color is.
-  const tint = phase === "final" ? s.colorFinal : phase === "warn" ? s.colorWarn : s.colorOk;
-  const words = phase === "final" ? s.finalText : phase === "warn" ? s.warnText : title(s, session);
-  return over(showTitle ? title(s, session) : words, WHITE, minutesLeft(left), WHITE, tint);
+  const tint =
+    phase === "final"
+      ? s.colorFinal
+      : phase === "warn"
+        ? s.colorWarn
+        : s.colorOk;
+  const words =
+    phase === "final"
+      ? s.finalText
+      : phase === "warn"
+        ? s.warnText
+        : title(s, session);
+  // Running has the super-dark track; wrap-up and last call keep the colored bar behind their words.
+  if (phase === "running") {
+    return over(
+      showTitle ? title(s, session) : words,
+      WHITE,
+      minutesLeft(left),
+      WHITE,
+      tint,
+      SUPER_DARK,
+    );
+  }
+  return over(
+    showTitle ? title(s, session) : words,
+    WHITE,
+    minutesLeft(left),
+    WHITE,
+    tint,
+  );
 }
 
-/** The back display, 160x80 in gray: only a loading bar, no text. */
-function back(s: Settings, full: number, lit: boolean): Element[] {
-  const opts = { display: "back" };
-  const elements: Element[] = [rect("b_track", 0, BACK_W, DIM, 0, 0, BACK_H, opts)];
-  const width = Math.round(BACK_W * Math.max(0, Math.min(1, full)));
-  // Drains from the left, like the front bar.
-  if (width > 0) elements.push(rect("b_fill", BACK_W - width, width, lit ? WHITE : GRAY, 1, 0, BACK_H, opts));
+/**
+ * The d20s, one XPM bitmap per die, in front of everything (z 5). Each die is drawn in its own color, showing the side
+ * it is on. A die above the top edge draws nothing until it falls into view.
+ */
+function dieElements(dice: Die[]): Element[] {
+  return dice
+    .filter(dieInView)
+    .map((d) => ({
+      id: `die${d.id}`,
+      type: "xpmbitmap",
+      x: Math.round(d.x),
+      y: Math.round(d.y),
+      data: dieXpm(d),
+      z_index: 5,
+    }));
+}
+
+/** How many act marks the drained part of the bar has passed. In overtime every act is over. */
+function actsPassed(s: Settings, session: Session): number {
+  if (session.phase === "overtime") return s.acts;
+  const drained = drainedColumns(fraction(session));
+  let n = 0;
   for (let i = 1; i < s.acts; i++)
-    elements.push(rect(`b_tick${i}`, Math.round((BACK_W * i) / s.acts), 2, TICK, 3, 0, BACK_H, opts));
-  return elements;
+    if (drained >= Math.round((W * i) / s.acts)) n++;
+  return n;
+}
+
+/**
+ * Last call: sparks fly across the bar from right to left. Each spark is a bright pixel with a dim trail one pixel
+ * behind it. Sparks start at staggered times and rows, so the bar always has some in the air.
+ */
+function sparks(s: Settings, step: number): Element[] {
+  const rgb = s.colorFinal.slice(0, 7);
+  const period = W + 20; // a gap of 20 steps between one spark's last column and the next one's first
+  const out: Element[] = [];
+  for (let i = 0; i < SPARKS; i++) {
+    const row = (i * 7) % H;
+    const speed = i % 3 === 0 ? 3 : 1;
+    const x = W - 1 - ((speed * step + ((i * 17) % period)) % period);
+    if (x < 0 || x >= W) continue;
+    out.push(rect(`spark${i}`, x, 1, "#FFC0B0FF", 2, row, 1));
+    if (x + 1 < W) out.push(rect(`trail${i}`, x + 1, 1, `${rgb}80`, 2, row, 1));
+  }
+  return out;
+}
+
+/** Element ids of the bars on both displays: the front bar and its ticks, and the back bar. */
+const BAR_ID = /^(b_)?(track|fill|fill_edge|tick\d+)$/;
+
+/** The back display, 160x80: the time left, big and centered. Nothing when there is no time to show. */
+function back(time: string | null, tint: string): Element[] {
+  if (time === null) return [];
+  return [
+    {
+      id: "b_time",
+      type: "text",
+      text: time,
+      font: "normal",
+      color: tint,
+      x: Math.round(BACK_W / 2),
+      y: Math.round(BACK_H / 2) - 6,
+      align: "top_mid",
+      display: "back",
+      z_index: 4,
+    },
+  ];
+}
+
+/** What the back display shows: the front clock's time, nothing while idle. */
+function backTime(session: Session): string | null {
+  if (session.phase === "idle") return null;
+  if (session.phase === "overtime")
+    return `+${length(Math.floor(-session.left / MINUTE))}`;
+  return minutesLeft(session.left);
 }
 
 /** One of the two choices on the front display: a filled box when picked, a dim one when not. */
@@ -523,12 +807,12 @@ function option(
   ];
 }
 
-/** The mode chooser, shown when the app opens and after a short Back. The back display shows an empty bar. */
+/** The mode chooser, shown when the app opens and after a short Back. The back display is blank. */
 function chooser(s: Settings, pick: Mode): Element[] {
   return [
     ...option("o_auto", 0, "AUTO", pick === "auto", BLUE),
     ...option("o_manual", 37, "MANUAL", pick === "manual", s.colorOk),
-    ...back(s, 0, false),
+    ...back(null, GRAY),
   ];
 }
 
@@ -553,19 +837,34 @@ function idleText(
 function main(): void {
   const screen = new Screen(APP);
   const saved = load();
-  let settings: Settings | null = null;
+  // The defaults until the bar's saved settings arrive, so the chooser can be drawn at once.
+  let settings: Settings = settingsFrom(null);
   let minutes = 180;
   let note: string | null = null;
   let showTitle = false;
   let lastPhase: Phase | null = null;
   /** null while the chooser is up. */
   let mode: Mode | null = null;
-  let pick: Mode = "auto";
+  let pick: Mode = startPick(settings, saved, Date.now());
   let syncing = false;
   let stopped = false;
   let tick: ReturnType<typeof setTimeout> | undefined;
   let sync: ReturnType<typeof setTimeout> | undefined;
+  /** The next session's crawl: its step, and the timer that moves it on. */
+  let crawlStep = 0;
+  let crawlTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Overtime's throb: its beat, and the timer that moves it on. */
+  let throbStep = 0;
+  let throbTimer: ReturnType<typeof setTimeout> | undefined;
   let noteTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Last call's sparks: their step, and the timer that moves them on. */
+  let sparkStep = 0;
+  let sparkTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The d20s in the air (none when empty), and the timer that moves them on. */
+  let dice: Die[] = [];
+  let dieTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The act marks passed at the last render, or -1 when no session is running. */
+  let lastActs = -1;
   const cancel = (id: ReturnType<typeof setTimeout> | undefined) => {
     if (id !== undefined) clearTimeout(id);
   };
@@ -574,8 +873,23 @@ function main(): void {
       `${APP}: ${err instanceof Error ? err.message : String(err)}`,
     );
 
+  /** The bars as they were last sent. A manual dial turn re-sends them, so only the time changes on screen. */
+  let shownBars: Element[] = [];
+  /** Set by a manual dial turn: draws keep shownBars until the timer below releases them. */
+  let holdBars = false;
+  let barTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** The bar elements to send with `drawn`: the last shown ones while holding, else the new ones. */
+  function withBars(drawn: Element[]): Element[] {
+    const isBar = (e: Element) => BAR_ID.test(e.id);
+    if (!holdBars) shownBars = drawn.filter(isBar);
+    return holdBars && shownBars.length > 0
+      ? [...shownBars, ...drawn.filter((e) => !isBar(e))]
+      : drawn;
+  }
+
   function render(): void {
-    if (stopped || !settings) return;
+    if (stopped) return;
     const now = Date.now();
     if (mode === null) {
       screen.draw(chooser(settings, pick));
@@ -597,8 +911,50 @@ function main(): void {
         led = session.phase === "running" ? settings.colorOk : BLUE;
     }
     lastPhase = session.phase;
-    screen.draw(
-      [
+    // The next session's name crawls only when it is too tall for the display; otherwise it stands still.
+    const crawling =
+      session.phase === "upcoming" &&
+      note === null &&
+      crawls(nextLines(settings, session).length, TEXT_Y, LINE_H, H);
+    if (crawling) {
+      if (crawlTimer === undefined)
+        crawlTimer = setTimeout(crawlLoop, CRAWL_MS);
+    } else {
+      cancel(crawlTimer);
+      crawlTimer = undefined;
+      crawlStep = 0;
+    }
+    // An act ends when the drained part passes one of its marks, and the session ends after the last one: the d20 rolls.
+    if (["running", "warn", "final", "overtime"].includes(session.phase)) {
+      const passed = actsPassed(settings, session);
+      if (lastActs >= 0 && passed > lastActs) startDie(false);
+      lastActs = passed;
+    } else {
+      lastActs = -1;
+    }
+    // Overtime throbs on its own timer; every other phase stops it.
+    if (session.phase === "overtime") {
+      if (throbTimer === undefined)
+        throbTimer = setTimeout(throbLoop, THROB_MS);
+    } else {
+      cancel(throbTimer);
+      throbTimer = undefined;
+      throbStep = 0;
+    }
+    // The sparks fly only in last call; they move faster than the bar, so they have their own timer.
+    const flying = session.phase === "final";
+    // With the sparks up, only one die may stay in the air. The rest leave at once.
+    if (flying && dice.length > MAX_DICE_WITH_SPARKS)
+      dice = dice.slice(0, MAX_DICE_WITH_SPARKS);
+    if (flying) {
+      if (sparkTimer === undefined)
+        sparkTimer = setTimeout(sparkLoop, SPARK_MS);
+    } else {
+      cancel(sparkTimer);
+      sparkTimer = undefined;
+      sparkStep = 0;
+    }
+    const drawn: Element[] = [
         ...front(
           settings,
           session,
@@ -606,17 +962,15 @@ function main(): void {
           note,
           showTitle,
           idleText(settings, saved, syncing, now),
+          crawlStep,
+          throbStep,
         ),
-        ...back(
-          settings,
-          fraction(session),
-          session.phase !== "idle" &&
-            session.phase !== "upcoming" &&
-            session.phase !== "paused",
-        ),
-      ],
-      led,
-    );
+        ...(flying ? sparks(settings, sparkStep) : []),
+        // The d20 comes last, so it is drawn in front of the bar, the numbers and the titles.
+        ...dieElements(dice),
+        ...back(backTime(session), WHITE),
+    ];
+    screen.draw(withBars(drawn), led);
   }
 
   function loop(): void {
@@ -625,6 +979,50 @@ function main(): void {
     if (stopped) return;
     render();
     tick = setTimeout(loop, TICK_MS);
+  }
+
+  /**
+   * Starts a roll of 1 to MAX_DICE dice (d20s, now and then a d4 or d6), or starts it over. `redraw` is false when render() is the caller: it draws anyway.
+   */
+  function startDie(redraw = true): void {
+    cancel(dieTimer);
+    dice = spawnDice(Math.random);
+    dieTimer = setTimeout(dieLoop, DIE_TICK_MS);
+    if (redraw) render();
+  }
+
+  /** One tick of the d20s: each die moves on, and the ones that have rested long enough are removed. */
+  function dieLoop(): void {
+    dieTimer = undefined;
+    if (stopped) return;
+    for (const d of dice) stepDie(d, Math.random);
+    dice = dice.filter((d) => !isGone(d));
+    if (dice.length > 0) dieTimer = setTimeout(dieLoop, DIE_TICK_MS);
+    render();
+  }
+
+  /** One step of the last-call sparks. render() starts the next step while the sparks are still flying. */
+  function sparkLoop(): void {
+    sparkTimer = undefined;
+    if (stopped) return;
+    sparkStep++;
+    render();
+  }
+
+  /** One beat of overtime's throb. render() starts the next beat while overtime lasts. */
+  function throbLoop(): void {
+    throbTimer = undefined;
+    if (stopped) return;
+    throbStep++;
+    render();
+  }
+
+  /** One step of the next session's crawl. render() starts the next step while the crawl is still going. */
+  function crawlLoop(): void {
+    crawlTimer = undefined;
+    if (stopped) return;
+    crawlStep++;
+    render();
   }
 
   function flash(message: string): void {
@@ -647,14 +1045,12 @@ function main(): void {
     }, ms);
   }
 
+  /**
+   * Reads the calendar. Only while AUTO is on screen: the feed is never downloaded for MANUAL or the chooser. Leaving
+   * AUTO ends the refresh timer; enter() starts it again.
+   */
   async function refresh(): Promise<void> {
-    if (stopped || syncing || !settings || settings.url === "") return;
-    if (mode === "manual") {
-      // A manual session needs no calendar; check again later, in case of a switch to AUTO.
-      cancel(sync);
-      sync = later(settings.refreshMinutes * MINUTE);
-      return;
-    }
+    if (stopped || syncing || settings.url === "" || mode !== "auto") return;
     syncing = true;
     cancel(sync);
     render();
@@ -685,12 +1081,12 @@ function main(): void {
       save(saved);
     }
     render();
-    sync = later(settings.refreshMinutes * MINUTE);
+    if (mode === "auto") sync = later(settings.refreshMinutes * MINUTE);
   }
 
   // While this input handler is attached the app stays running. Holding Back quits (the firmware does that).
   const unbind = listen("input", (event) => {
-    if (stopped || !settings) return;
+    if (stopped) return;
     const now = Date.now();
     if (mode === null) {
       if (event.key === "encoder") {
@@ -745,13 +1141,20 @@ function main(): void {
             (saved.manual ? saved.manual.end : session.event.end)) /
             MINUTE,
         );
-        flash(
-          saved.manual
-            ? `${length(Math.ceil((session.left + step) / MINUTE))} LEFT`
-            : total === 0
-              ? "ON TIME"
-              : `${total > 0 ? "+" : ""}${total} MIN`,
-        );
+        if (saved.manual) {
+          // A manual session shows no note on the dial. Only the time moves: the bars wait until the dial has been still.
+          holdBars = true;
+          cancel(barTimer);
+          barTimer = setTimeout(() => {
+            barTimer = undefined;
+            holdBars = false;
+            render();
+          }, BAR_HOLD_MS);
+          render();
+        } else {
+          // A calendar event shows how far it moved.
+          flash(total === 0 ? "ON TIME" : `${total > 0 ? "+" : ""}${total} MIN`);
+        }
       }
     } else if (event.key === "start" && event.action === "short") {
       if (session.phase === "idle" || session.phase === "upcoming") {
@@ -768,6 +1171,7 @@ function main(): void {
             start: m.start + paused,
             end: now + m.left,
             title: m.title,
+            planned: m.planned,
           };
         } else {
           saved.manual = { ...m, left: m.end - now };
@@ -778,7 +1182,9 @@ function main(): void {
       save(saved);
       render();
     } else if (event.key === "ok" && event.action === "short") {
-      if (session.event) {
+      startDie();
+      // Only a calendar event shows its title. A manual session has an event too, so it must be left out here.
+      if (session.event && !session.manual) {
         showTitle = true;
         flash(title(settings, session));
       }
@@ -797,6 +1203,11 @@ function main(): void {
     cancel(tick);
     cancel(sync);
     cancel(noteTimer);
+    cancel(crawlTimer);
+    cancel(throbTimer);
+    cancel(sparkTimer);
+    cancel(dieTimer);
+    cancel(barTimer);
     setTimeout(unbind, 0);
   }
 
@@ -804,7 +1215,8 @@ function main(): void {
     saved.manual = {
       start: now,
       end: now + minutes * MINUTE,
-      title: settings?.title || "Session",
+      title: settings.title || "Session",
+      planned: minutes * MINUTE,
     };
     save(saved);
     flash(message);
@@ -821,14 +1233,18 @@ function main(): void {
       save(saved);
       render();
     }
-    if (
-      chosen === "auto" &&
-      settings &&
-      now - saved.syncedAt > settings.refreshMinutes * MINUTE
-    )
-      void refresh();
+    if (chosen === "auto" && settings.url !== "") {
+      // The calendar is read now if the last read is old; otherwise the timer picks up where it left off.
+      const age = now - saved.syncedAt;
+      cancel(sync);
+      if (age >= settings.refreshMinutes * MINUTE) void refresh();
+      else sync = later(settings.refreshMinutes * MINUTE - age);
+    }
   }
 
+  // The chooser is up at once, on the defaults. The bar's saved settings replace them when they arrive. The calendar is
+  // not read here: AUTO reads it when it is chosen (see enter()).
+  loop();
   void (async () => {
     settings = await loadSettings();
     minutes = settings.defaultMinutes;
@@ -841,16 +1257,8 @@ function main(): void {
     }
     // A manual session that ended long ago, or that began under a wrong clock, is not worth keeping.
     if (saved.manual && !manualActive(saved, Date.now())) saved.manual = null;
-    // Pick what is most likely wanted: a running timer, a session on the calendar, or the last choice.
-    const now = Date.now();
-    const auto = resolve(settings, saved, now, "auto");
-    pick = manualActive(saved, now)
-      ? "manual"
-      : settings.url !== "" && auto.phase !== "idle"
-        ? "auto"
-        : (saved.mode ?? (settings.url !== "" ? "auto" : "manual"));
-    loop();
-    await refresh();
+    pick = startPick(settings, saved, Date.now());
+    render();
   })().catch(report);
 }
 

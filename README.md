@@ -1,6 +1,6 @@
 # TTRPG Session Pacer
 
-A [BUSY Bar](https://busy.app) app for StartPlaying.Games game masters. It shows a bar that drains as your session goes on, so you can pace the table at a glance.
+A [BUSY Bar](https://busy.app) app for StartPlaying.Games game masters. It shows a bar that drains as your session goes on, so you can pace the table at a glance. There is no movement until you are low on time, or the 'act' ends: I don't want to be distracted from my game.
 Automatically starts and tracks sessions based on the calendar link from your Game master dashboard
 This is still a work in progress, I'll be updating it once I have my physical busybar!
 <img src="screenshots/front-1.jpg" width="320" alt="front screen, initial timer view">
@@ -21,11 +21,12 @@ Back screen (faces the GM), running and in the mode menu:
 - **AUTO.** Watches your iCal (.ics) link (StartPlaying, Google Calendar, Outlook, ...). It finds the event going on now and counts it down. Before a session, it shows the next one.
 - **MANUAL.** Starts a timer right away, no calendar or Wi-Fi needed.
 - **Full-screen bar.** The bar fills the whole 72x16 front screen. The title and the minutes left (no seconds) sit on top of it, on one line.
-- **Back screen.** Shows only the bar, big, with no text.
+- **Back screen.** Shows only the time left, big.
 - **Phases.** Green while you play, amber at wrap-up time, red for the last scene, then an overtime counter.
 - **Act marks.** Ticks split the bar into acts, so you can see if you are on pace.
 - **Custom text.** Title, wrap-up, last call and time's up texts are all settings. So are the times, colors, act count and sound.
 - **Running long?** Turn the wheel during a session to add or remove 5 minutes.
+- **Dice.** At the end of each act, rolls 1 to 3 dice, mostly d20s. A d4 or d6 have a small chance of appearing. They fall in from the top in random colors, bounce, roll over and land on a random side. In last call, at most two dice fly at once.
 - **Offline safe.** The last calendar answer is saved on the bar.
 
 ## Controls
@@ -45,17 +46,17 @@ Open the BUSY Bar's web page, go to Apps, then this app's settings.
 
 | Setting                | Default               | Notes                                              |
 | ---------------------- | --------------------- | -------------------------------------------------- |
-| Title                  | empty                 | Empty means the event's name.                      |
+| Manual session         | 180 min               |                                                    |
 | Wrap-up warning / text | 30 min / `WRAP UP`    | 0 turns it off.                                    |
 | Last call / text       | 10 min / `LAST SCENE` | 0 turns it off.                                    |
-| Time's up text         | `TIME!`               |                                                    |
+| Overtime text          | `OVERTIME!`           |                                                    |
 | Acts                   | 3                     | 1 means no marks.                                  |
-| Manual session         | 180 min               |                                                    |
 | Show next session      | 60 min before         |                                                    |
 | Check calendar every   | 10 min                |                                                    |
 | Sound                  | on                    | At last call and at time's up.                     |
-| Colors                 | green / amber / red   |                                                    |
 | Calendar link (.ics)   | empty                 | For AUTO. Set it once; `webcal://` links work too. |
+| Title                  | empty                 | Empty means the event's name.                      |
+| Colors                 | green / amber / red   |                                                    |
 
 The BUSY Bar fonts are plain ASCII, so emoji and accents in event names are dropped.
 

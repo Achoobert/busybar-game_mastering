@@ -30,6 +30,6 @@ All the text is yours to change in the app's settings: the title, the wrap-up te
 - **Long OK:** start a manual timer over at its full length.
 - **Back:** return to the mode menu. A manual timer keeps running.
 
-The back screen faces you and shows the same bar, big and plain, with no text.
+The back screen faces you and shows only the time left, big and plain.
 
 Works offline too: the last calendar answer is kept on the bar, and MANUAL needs no network at all.

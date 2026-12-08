@@ -1,7 +1,7 @@
 {
   "name": "gm-session-pacer",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A countdown bar for game masters: shows how much of the current session is left, from your calendar or a manual timer.",
   "author": "Achoobert",
   "license": "MIT",

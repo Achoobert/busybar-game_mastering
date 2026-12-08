@@ -2,7 +2,7 @@
   "format_version": 1,
   "id": "io.github.achoobert.gm_pacer",
   "name": "TTRPG Session Pacer",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "api_version": "27.14.0",
   "description": "A countdown bar for game masters: how much of tonight's session is left, from your calendar or a manual timer.",
   "author": "Achoobert",

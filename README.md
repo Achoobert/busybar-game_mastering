@@ -10,6 +10,8 @@ This is still a work in progress, I'll be updating it once I have my physical bu
 | <img src="screenshots/front-6.png" width="288" alt="Mode menu"> | <img src="screenshots/front-7.png" width="288" alt="Running">   | <img src="screenshots/front-2.png" width="288" alt="Wrap up"> |
 | **Last call**                                                   | **Time's up**                                                   | **Paused**                                                    |
 | <img src="screenshots/front-3.png" width="288" alt="Last call"> | <img src="screenshots/front-4.png" width="288" alt="Time's up"> | <img src="screenshots/front-5.png" width="288" alt="Paused">  |
+| **Next session**                                                 | **Dice at act end**                                              |                                                               |
+| <img src="screenshots/front-10.png" width="288" alt="Next session"> | <img src="screenshots/front-11.png" width="288" alt="Dice at act end"> |                                                     |
 
 Back screen (faces the GM), running and in the mode menu:
 
@@ -26,7 +28,9 @@ Back screen (faces the GM), running and in the mode menu:
 - **Act marks.** Ticks split the bar into acts, so you can see if you are on pace.
 - **Custom text.** Title, wrap-up, last call and time's up texts are all settings. So are the times, colors, act count and sound.
 - **Running long?** Turn the wheel during a session to add or remove 5 minutes.
-- **Dice.** At the end of each act, rolls 1 to 3 dice, mostly d20s. A d4 or d6 have a small chance of appearing. They fall in from the top in random colors, bounce, roll over and land on a random side. In last call, at most two dice fly at once.
+- **Next session.** Before a session, the name of the next one sits on the left and its clock on the right. A long name wraps to fit. If it is too tall for the screen, it crawls up from the bottom, like the title crawl at the start of a film.
+- **Dice.** When an act ends, 1 to 3 dice fall in from the top in random colors, bounce, roll over and land on a random side. Mostly d20s. One time in ten each, a d4 or d6. In last call, only one die at a time, while the sparks fly.
+- **Status light.** While the app is open, the BUSY Bar's light blinks once each time the session moves to a new phase. The colors follow your color settings.
 - **Offline safe.** The last calendar answer is saved on the bar.
 
 ## Controls
@@ -56,7 +60,7 @@ Open the BUSY Bar's web page, go to Apps, then this app's settings.
 | Sound                  | on                    | At last call and at time's up.                     |
 | Calendar link (.ics)   | empty                 | For AUTO. Set it once; `webcal://` links work too. |
 | Title                  | empty                 | Empty means the event's name.                      |
-| Colors                 | green / amber / red   |                                                    |
+| Bar / wrap-up / last call colors | `#30E060` / `#FFB020` / `#FF4030` | Also set the status light's blink colors. |
 
 The BUSY Bar fonts are plain ASCII, so emoji and accents in event names are dropped.
 
